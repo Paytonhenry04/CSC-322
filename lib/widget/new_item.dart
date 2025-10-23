@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http; //importing http package, aliasing it as http
 import 'package:shopping/data/categories.dart';
 import 'package:shopping/models/category.dart';
 import 'package:shopping/models/grocery_item.dart';
@@ -17,18 +20,60 @@ class _NewItemState extends State<NewItem> {
   var _enteredName = '';
   var _enteredQuantity = 1;
   var _selectedCategory = categories[Categories.vegetables]!; //default value
+  var _isSending = false;
 
-  void _saveItem() {
+  void _saveItem() async {
     if (_formKey.currentState!.validate()) {
       _formKey.currentState!.save();
+
+      setState(() {
+        _isSending = true;
+      });
+
+      final url = Uri.https(
+        //https protocol
+        'csc322-89dbc-default-rtdb.firebaseio.com', //firebase project url
+        'shopping-list.json', //path to the resource
+      );
+      final response = await http.post(
+        //also returns a future
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(
+          //converts dart object to json string
+          {
+            'name': _enteredName,
+            'quantity': _enteredQuantity,
+            'category': _selectedCategory.title,
+          },
+        ),
+      );
+
+      final Map<String, dynamic> resData = json.decode(response.body);
+
+      print(response.body);
+      print('Status code: ${response.statusCode}');
+
+      if (!context.mounted) {
+        //checks if context is still valid to avoid poping before http return
+        return;
+      }
+
       Navigator.of(context).pop(
         GroceryItem(
-          id: DateTime.now().toString(),
+          id: resData['name'],
           name: _enteredName,
           quantity: _enteredQuantity,
           category: _selectedCategory,
         ),
       );
+      //   GroceryItem(
+      //     id: DateTime.now().toString(),
+      //     name: _enteredName,
+      //     quantity: _enteredQuantity,
+      //     category: _selectedCategory,
+      //   ),
+      // );
     }
   }
 
@@ -121,12 +166,26 @@ class _NewItemState extends State<NewItem> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton(
-                    onPressed: () {
-                      _formKey.currentState!.reset();
-                    },
+                    onPressed: _isSending
+                        ? null
+                        : () {
+                            //disable button while sending
+                            _formKey.currentState!.reset();
+                          },
                     child: const Text('Reset'),
                   ),
-                  ElevatedButton(onPressed: _saveItem, child: const Text('Add Item')),
+                  ElevatedButton(
+                    onPressed: _isSending
+                        ? null
+                        : _saveItem, //disable button while sending
+                    child: _isSending
+                        ? const SizedBox(
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(),
+                          )
+                        : const Text('Add Item'),
+                  ),
                 ],
               ),
             ],
